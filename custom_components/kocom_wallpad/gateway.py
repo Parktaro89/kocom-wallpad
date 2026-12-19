@@ -275,7 +275,13 @@ class KocomGateway:
         return self.registry.all_by_platform(platform)
 
     async def _async_put_entity_dispatch_packet(self, entity_id: str) -> None:
-        state = restore_state.async_get(self.hass).last_states.get(entity_id)
+        restore_data = restore_state.async_get(self.hass)
+        last_states = getattr(restore_data, "last_states_by_entity_id", None)
+
+        if last_states is None:
+            last_states = getattr(restore_data, "last_states", {})
+
+        state = last_states.get(entity_id)
         if not (state and state.extra_data):
             return
         packet = state.extra_data.as_dict().get("packet")
