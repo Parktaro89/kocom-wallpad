@@ -58,7 +58,7 @@ class KocomClimate(KocomBaseEntity, ClimateEntity):
 
     _attr_min_temp = 5
     _attr_max_temp = 40
-    _attr_temperature_unit = UnitOfTemperature.CELSIUS
+    _attr_native_temperature_unit = UnitOfTemperature.CELSIUS
 
     def __init__(self, gateway: KocomGateway, device: DeviceState) -> None:
         """Initialize the climate."""
@@ -98,11 +98,11 @@ class KocomClimate(KocomBaseEntity, ClimateEntity):
         return self._device.attribute["preset_modes"]
 
     @property
-    def current_temperature(self) -> float:
+    def native_current_temperature(self) -> float:
         return self._device.state["current_temp"]
 
     @property
-    def target_temperature(self) -> float:
+    def native_target_temperature(self) -> float:
         return self._device.state["target_temp"]
     
     @property

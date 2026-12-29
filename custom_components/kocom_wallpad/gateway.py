@@ -34,7 +34,7 @@ class _CmdItem:
     key: DeviceKey
     action: str
     kwargs: dict
-    future: asyncio.Future = field(default_factory=asyncio.get_running_loop().create_future)
+    future: asyncio.Future = field(default_factory=lambda: asyncio.get_running_loop().create_future())
 
 
 class _PendingWaiter:
@@ -119,6 +119,7 @@ class KocomGateway:
         self.hass = hass
         self.entry = entry
         self.host = host
+        self.device_id: str | None = None
         self.port = port
         self.conn = AsyncConnection(host=host, port=port)
         self.controller = KocomController(self)
