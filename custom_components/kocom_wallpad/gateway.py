@@ -310,6 +310,7 @@ class KocomGateway:
             entity_registry = er.async_get(self.hass)
             entities = er.async_entries_for_config_entry(entity_registry, self.entry.entry_id)
             for entity in entities:
+                key = None
                 # Entity unique IDs are generated as <device key>:<host>.
                 # Keep the keys even if HA has no extra restore data yet.
                 uid, separator, host = entity.unique_id.partition(":")
@@ -326,8 +327,25 @@ class KocomGateway:
                         if dtype not in (DeviceType.ELEVATOR, DeviceType.UNKNOWN):
                             self._known_poll_targets.add((dtype, key.room_index))
                 await self._async_put_entity_dispatch_packet(entity.entity_id)
+                if key is not None and key.device_type == DeviceType.ELEVATOR:
+                    self._restore_missing_elevator_entity(key, entity.entity_id)
         finally:
             self._restore_mode = False
+
+    def _restore_missing_elevator_entity(self, key: DeviceKey, entity_id: str) -> None:
+        """Register an existing elevator entity when no packet can be replayed."""
+        defaults = {
+            SubType.NONE: (Platform.SWITCH, False),
+            SubType.DIRECTION: (Platform.SENSOR, "idle"),
+            SubType.FLOOR: (Platform.SENSOR, "unknown"),
+        }
+        if key.sub_type not in defaults or self.registry.get(key) is not None:
+            return
+        platform, state = defaults[key.sub_type]
+        if not entity_id.startswith(f"{platform.value}."):
+            return
+        LOGGER.debug("Restoring elevator entity from registry: %s", entity_id)
+        self.on_device_state(DeviceState(key, platform, {}, state))
 
     def _notify_pendings(self, dev: DeviceState) -> None:
         if not self._pendings:
