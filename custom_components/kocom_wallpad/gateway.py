@@ -134,6 +134,8 @@ class KocomGateway:
         self._last_tx_monotonic: float = 0.0
         self._restore_mode: bool = False
         self._force_register_uid: str | None = None
+        self._known_device_uids: set[str] = set()
+        self._known_poll_targets: set[tuple[DeviceType, int]] = set()
         self._elevator_call_timers: dict[tuple[int, int], asyncio.TimerHandle] = {}
 
     async def async_start(self) -> None:
@@ -199,6 +201,10 @@ class KocomGateway:
         allow_insert = True
         if dev.key.device_type in (DeviceType.LIGHT, DeviceType.OUTLET):
             allow_insert = bool(getattr(dev, "_is_register", True))
+            # An existing HA entity must also be restored when its first
+            # live report says that the device is off.
+            if dev.key.unique_id in self._known_device_uids:
+                allow_insert = True
             if getattr(self, "_force_register_uid", None) == dev.key.unique_id:
                 allow_insert = True
 
@@ -304,6 +310,21 @@ class KocomGateway:
             entity_registry = er.async_get(self.hass)
             entities = er.async_entries_for_config_entry(entity_registry, self.entry.entry_id)
             for entity in entities:
+                # Entity unique IDs are generated as <device key>:<host>.
+                # Keep the keys even if HA has no extra restore data yet.
+                uid, separator, host = entity.unique_id.partition(":")
+                if separator and host == str(self.host):
+                    try:
+                        device_type, room_and_index, sub_type = uid.split("-")
+                        room, index = room_and_index.split("_")
+                        dtype = DeviceType(int(device_type))
+                        key = DeviceKey(dtype, int(room), int(index), SubType(int(sub_type)))
+                    except (ValueError, TypeError):
+                        pass
+                    else:
+                        self._known_device_uids.add(key.unique_id)
+                        if dtype not in (DeviceType.ELEVATOR, DeviceType.UNKNOWN):
+                            self._known_poll_targets.add((dtype, key.room_index))
                 await self._async_put_entity_dispatch_packet(entity.entity_id)
         finally:
             self._restore_mode = False
@@ -427,7 +448,7 @@ class KocomGateway:
                     continue
 
                 # 등록된 기기 목록에서 (기기 종류, 방 번호) 세트 추출
-                target_devices: set[tuple[DeviceType, int]] = set()
+                target_devices: set[tuple[DeviceType, int]] = set(self._known_poll_targets)
                 try:
                     for dev in list(self.registry._states.values()):
                         if dev and hasattr(dev, "key") and dev.key.device_type not in (DeviceType.ELEVATOR, DeviceType.UNKNOWN):
